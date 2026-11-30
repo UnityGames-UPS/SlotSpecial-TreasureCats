@@ -1521,7 +1521,7 @@ private IEnumerator PlayWinPresentation(List<WinLine> winLines, System.Action on
   /// </param>
   private void KillWinTweens(bool stopCoroutine = true, bool interruptedBySpin = true)
   {
-    payCalculator?.ResetLines();
+    if (payCalculator != null) payCalculator.ResetLines();
     foreach (var tween in winTweens) tween?.Kill();
     winTweens.Clear();
 
@@ -1557,9 +1557,9 @@ private IEnumerator PlayWinPresentation(List<WinLine> winLines, System.Action on
     // and cancelling them here would tear them down the moment they opened.
     if (interruptedBySpin)
     {
-      winPopup?.CancelImmediate();
-      freeSpinPresenter?.CancelImmediate();
-      AudioManager.Instance?.StopWin();
+      if (winPopup != null) winPopup.CancelImmediate();
+      if (freeSpinPresenter != null) freeSpinPresenter.CancelImmediate();
+      if (AudioManager.Instance != null) AudioManager.Instance.StopWin();
     }
   }
 
@@ -1575,7 +1575,7 @@ private IEnumerator PlayWinPresentation(List<WinLine> winLines, System.Action on
   private void OnDestroy()
   {
     KillAllTweens();
-    KillWinTweens();
+    KillWinTweens(stopCoroutine: true, interruptedBySpin: false);
     ClearStickyWilds();
   }
   private void DrawAllWinLines(List<WinLine> winLines)

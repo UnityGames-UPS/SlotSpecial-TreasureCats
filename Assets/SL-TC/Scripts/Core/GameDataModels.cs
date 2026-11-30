@@ -290,6 +290,8 @@ public class ServerPayload
 {
   public List<List<int>> matrix;
   public double winAmount;
+  public double? grandTotalWin;
+  public double? totalWin;
 
   /// <summary>One entry per winning payline. Empty on a losing spin.</summary>
   public List<ServerLineWin> lineWins;
@@ -313,6 +315,8 @@ public class ServerPayload
   [JsonConverter(typeof(StringOrArrayConverter))]
   public List<string> activeFeature;
   public int freeSpinsRemaining;
+  public int? freespinCount;
+  public bool isFreeSpinTriggered;
 
   /// <summary>
   /// Coins collected per jackpot tier during Yellow free spins, against the tier's space
@@ -574,6 +578,7 @@ public class SpinResult
   public int serverTotalSpins;
   public double serverTotalRoundWin;
   public bool isRoundOver;
+  public bool hasServerTotalRoundWin;
 
 }
 
@@ -914,10 +919,17 @@ public static class InitDataConverter
   {
       return new PlayerData
       {
-          balance = player != null ? player.balance : 0,
+          balance = ValidOrNull(player?.balance) ?? 0,
           currentBetIndex = 0
       };
   }
+
+  internal static bool IsValidBalance(double value)
+  {
+    return !double.IsNaN(value) && !double.IsInfinity(value) && value >= 0;
+  }
+
+  private static double? ValidOrNull(double? value) => value.HasValue && IsValidBalance(value.Value) ? value : null;
   /// <summary>Columns: the width of a payline, else 5.</summary>
   private static int DeriveReelCount(ServerGameData gameData)
   {
@@ -951,7 +963,7 @@ public static class InitDataConverter
     return new PlayerData
     {
       // balance = serverPlayer.balance,
-      balance = serverPlayer != null ? serverPlayer.balance : 0,
+      balance = ValidOrNull(serverPlayer?.balance) ?? 0,
       currentBetIndex = defaultBetIndex
     };
   }
@@ -959,22 +971,28 @@ public static class InitDataConverter
   /// <summary>
   /// Converts server response to client SpinResult
   /// </summary>
-  internal static SpinResult ConvertServerResponseToSpinResult(ServerSpinResponse serverResponse, double currentBalance, double betAmount, GameConfig gameConfig)
+  internal static SpinResult ConvertServerResponseToSpinResult(ServerSpinResponse serverResponse, double currentBalance, double betAmount, GameConfig gameConfig, bool isFreeSpin = false)
   {
     var payload = serverResponse.payload;
 
-    double winAmountVal = payload != null ? payload.winAmount : 0;
+    double winAmountVal = ValidOrNull(payload?.winAmount) ?? 0;
+    double? serverTotalWin = ValidOrNull(payload?.grandTotalWin) ?? ValidOrNull(payload?.totalWin);
+    double resolvedGrandTotalWin = serverTotalWin ?? winAmountVal;
     // double totalPay = (gameConfig != null && gameConfig.creditDivisor > 0) ? betAmount * gameConfig.creditDivisor : betAmount * 25;
     double totalPay = (gameConfig != null && gameConfig.creditDivisor > 0)
         ? betAmount * gameConfig.creditDivisor
         : betAmount * (gameConfig != null && gameConfig.paylineCount > 0 ? gameConfig.paylineCount : 20);
-    double newBalance = serverResponse.player?.balance ?? CalculateNewBalance(currentBalance, totalPay, winAmountVal);
+    double newBalance = ValidOrNull(serverResponse.player?.balance)
+        ?? CalculateNewBalance(currentBalance, isFreeSpin ? 0 : totalPay, winAmountVal);
 
     // int spinsRemaining = payload != null ? payload.freeSpinsRemaining : 0;
     // bool inFeature = payload?.activeFeature != null && payload.activeFeature.Count > 0;
     var scatterObj = payload?.scatter ?? serverResponse.scatter;
-    int spinsRemaining = payload?.freeSpinsRemaining ?? 0;
-    if (spinsRemaining == 0 && scatterObj != null && scatterObj.freeGamesTriggered)
+    int spinsRemaining = payload?.freeSpinsRemaining > 0
+        ? payload.freeSpinsRemaining
+        : Math.Max(0, payload?.freespinCount ?? 0);
+    if (spinsRemaining == 0 && scatterObj != null &&
+        (scatterObj.freeGamesTriggered || payload?.isFreeSpinTriggered == true))
     {
       spinsRemaining = scatterObj.spinsAwarded;
     }
@@ -983,7 +1001,7 @@ public static class InitDataConverter
     {
       resultMatrix = ConvertReelsToMatrix(serverResponse.payload?.matrix, serverResponse.matrix, gameConfig),
       winAmount = winAmountVal,
-      grandTotalWin = winAmountVal,
+      grandTotalWin = resolvedGrandTotalWin,
       winLines = ConvertLineWins(payload?.lineWins, gameConfig),
 
       // Carried verbatim — positions are [row, col] and index the SAME grid as resultMatrix,
@@ -1019,8 +1037,9 @@ public static class InitDataConverter
       serverSpinsRemaining = spinsRemaining,
       serverSpinsUsed = 0,
       serverTotalSpins = scatterObj != null ? scatterObj.spinsAwarded : 0,
-      serverTotalRoundWin = winAmountVal,
-      isRoundOver = spinsRemaining <= 0
+      serverTotalRoundWin = resolvedGrandTotalWin,
+      isRoundOver = spinsRemaining <= 0,
+      hasServerTotalRoundWin = serverTotalWin.HasValue
     };
 
     return result;
@@ -1215,7 +1234,7 @@ public static class InitDataConverter
 
   private static double CalculateNewBalance(double currentBalance, double totalPay, double winAmount)
   {
-    return currentBalance + winAmount;
+    return Math.Max(0, (ValidOrNull(currentBalance) ?? 0) - (ValidOrNull(totalPay) ?? 0) + (ValidOrNull(winAmount) ?? 0));
   }
 }
 

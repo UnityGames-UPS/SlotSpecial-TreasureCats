@@ -108,7 +108,7 @@ internal class FreeSpinRound
     return new FreeSpinRound
     {
       totalSpins = Mathf.Max(0, totalSpins),
-      accumulatedWin = triggerWin
+      accumulatedWin = InitDataConverter.IsValidBalance(triggerWin) ? triggerWin : 0
     };
   }
 
@@ -116,9 +116,16 @@ internal class FreeSpinRound
   /// Fold one completed free spin in. <paramref name="freeSpinsRemaining"/> is the server's
   /// own count, so the display can never drift from it.
   /// </summary>
-  internal void RecordSpin(double winAmount, int freeSpinsRemaining)
+  internal void RecordSpin(double winAmount, int freeSpinsRemaining, double? serverTotalRoundWin = null)
   {
-    accumulatedWin += winAmount;
-    spinsUsed = Mathf.Clamp(totalSpins - freeSpinsRemaining, 0, totalSpins);
+    if (InitDataConverter.IsValidBalance(winAmount))
+      accumulatedWin += winAmount;
+    if (serverTotalRoundWin.HasValue && InitDataConverter.IsValidBalance(serverTotalRoundWin.Value) &&
+        serverTotalRoundWin.Value > accumulatedWin)
+      accumulatedWin = serverTotalRoundWin.Value;
+
+    int safeRemaining = Mathf.Max(0, freeSpinsRemaining);
+    totalSpins = Mathf.Max(totalSpins, spinsUsed + 1 + safeRemaining);
+    spinsUsed = totalSpins - safeRemaining;
   }
 }

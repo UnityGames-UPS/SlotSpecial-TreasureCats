@@ -542,8 +542,15 @@ public class UIManager : MonoBehaviour
     internal void OnGameInitialized()
     {
         currentWinDisplayValue = 0;
+        totalFreeSpinsAwarded = 0;
+        isSpecialWinActive = false;
+        HideFreeSpinDisplay();
+        SetButtonActive(autoSpinStopButton, autoSpinStopButtonPortrait, false);
+        isFreeSpinBackground = false;
+        ApplyBackgroundVisibility();
+        if (gameManager != null) EnableControlsAfterWinAnimation();
         UpdateBetDisplay();
-        UpdateBalanceDisplay();
+        UpdateBalanceDisplay(force: true);
         UpdateWinDisplay(0);
     }
 
@@ -570,7 +577,7 @@ public class UIManager : MonoBehaviour
             // lands — so the player sees "2 of 10" for the whole of spin 2 instead of the
             // number changing under them partway through it.
             if (gameManager.currentRound != null)
-                UpdateFreeSpinCount(gameManager.currentRound.spinsUsed + 1);
+                UpdateFreeSpinCount(gameManager.currentRound.spinsUsed + 1, gameManager.currentRound.totalSpins);
         }
         else
         {
@@ -620,7 +627,7 @@ public class UIManager : MonoBehaviour
         if (gameManager == null || !gameManager.isInFreeSpins) return result.winAmount;
 
         return gameManager.currentRound != null ? gameManager.currentRound.accumulatedWin
-                                                : result.winAmount;
+                                                : result.serverTotalRoundWin;
     }
 
     internal void OnSpinCompleted(SpinResult result = null)
@@ -1207,6 +1214,8 @@ public class UIManager : MonoBehaviour
 
         HideFreeSpinDisplay();
 
+        UpdateBalanceDisplay(force: true);
+
         // The round total stays on screen, as any base-game win would. The next spin's
         // OnSpinStarted is what clears it.
         UpdateWinDisplay(totalRoundWin);
@@ -1258,9 +1267,10 @@ public class UIManager : MonoBehaviour
 
     internal void UpdateFreeSpinCountFromRemaining(int remainingSpins)
     {
-        if (remainingSpins > totalFreeSpinsAwarded)
+        int targetTotal = Mathf.Max(remainingSpins, gameManager?.currentRound?.totalSpins ?? 0);
+        if (targetTotal > totalFreeSpinsAwarded)
         {
-            totalFreeSpinsAwarded = remainingSpins;
+            totalFreeSpinsAwarded = targetTotal;
             SpriteNumberFormatter.Apply(totalFSText, totalFreeSpinsAwarded, maxDecimals: 0, grouping: false);
         }
 
@@ -1487,6 +1497,7 @@ public class UIManager : MonoBehaviour
     internal void UpdateBalanceDisplay(bool force = false)
     {
         if (!force && gameManager != null && gameManager.isInFreeSpins) return;
+        if (gameManager == null || gameManager.playerData == null) return;
 
         SetTMPText(balanceText, balanceTextPortrait, "BALANCE : " + FormatAmount(gameManager.playerData.balance));
     }
@@ -1770,11 +1781,7 @@ public class UIManager : MonoBehaviour
             SetButtonInteractable(takeButton, takeButtonPortrait, false);
             SetButtonActive(takeButton, takeButtonPortrait, false);
 
-            if (!gameManager.IsSpinning())
-            {
-                SetButtonActive(spinButton, spinButtonPortrait, true);
-                SetButtonInteractable(spinButton, spinButtonPortrait, !gameManager.isInFreeSpins);
-            }
+            RestoreSpinButtonAfterTreasureHuntPopup();
 
             TryCreditWin();
         }
@@ -1835,11 +1842,7 @@ public class UIManager : MonoBehaviour
         SetButtonInteractable(takeButton, takeButtonPortrait, false);
         SetButtonActive(takeButton, takeButtonPortrait, false);
 
-        if (!gameManager.IsSpinning())
-        {
-            SetButtonActive(spinButton, spinButtonPortrait, true);
-            SetButtonInteractable(spinButton, spinButtonPortrait, !gameManager.isInFreeSpins);
-        }
+        RestoreSpinButtonAfterTreasureHuntPopup();
 
         if (spine != null && spine.IsValid)
         {
@@ -1870,10 +1873,15 @@ public class UIManager : MonoBehaviour
         youWinTreasureHuntPopup.SetActive(false);
         if (group != null) { group.alpha = 0f; group.blocksRaycasts = false; group.interactable = false; }
 
-        if (!gameManager.IsSpinning())
+        RestoreSpinButtonAfterTreasureHuntPopup();
+    }
+
+    private void RestoreSpinButtonAfterTreasureHuntPopup()
+    {
+        if (gameManager == null || !gameManager.IsSpinning())
         {
             SetButtonActive(spinButton, spinButtonPortrait, true);
-            SetButtonInteractable(spinButton, spinButtonPortrait, !gameManager.isInFreeSpins);
+            SetButtonInteractable(spinButton, spinButtonPortrait, gameManager == null || !gameManager.isInFreeSpins);
         }
     }
 
@@ -1890,9 +1898,8 @@ public class UIManager : MonoBehaviour
 
     private void CreditTreasureHuntWin(double amount)
     {
-        if (gameManager?.playerData != null) gameManager.playerData.balance += amount;
-        if (gameManager?.lastResult?.playerData != null) gameManager.lastResult.playerData.balance += amount;
-        UpdateBalanceDisplay(force: true);
+        // server already applied the bonus win to player.balance in bonusResult, so just refresh the display text
+        UpdateBalanceDisplay(force: gameManager == null || !gameManager.isInFreeSpins);
     }
 
     #endregion

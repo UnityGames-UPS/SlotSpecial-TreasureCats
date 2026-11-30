@@ -341,7 +341,7 @@ public class BonusManager : MonoBehaviour
         HideTileSpineEffects();
         HideTileWinText();
 
-        _rollsRemaining = data?.chancesRemaining > 0 ? data.chancesRemaining : (tempRollChances > 0 ? tempRollChances : 3);
+        _rollsRemaining = data?.isOver == true ? 0 : (data?.chancesRemaining > 0 ? data.chancesRemaining : (tempRollChances > 0 ? tempRollChances : 3));
         UpdateRollsDisplay(_rollsRemaining);
         SetBonusText(TotalWinTextLandscape, TotalWinTextPortrait, FormatAmount(_bonusTotalWin));
 
@@ -465,18 +465,12 @@ public class BonusManager : MonoBehaviour
                 yield return PlayWheelSpinRoutine(payload);
             }
 
-            bool wheelCoinApplied = isWheel || isBoostedWheel;
-            if (!wheelCoinApplied && serverCoinWin > 0)
+            bool showTileCoin = !isWheel && !isBoostedWheel && serverCoinWin > 0;
+            if (showTileCoin) ShowTileWin(serverCoinWin);
+            if (TryAdvanceBonusTotalWin(payload, out double prevWin))
             {
-                ShowTileWin(serverCoinWin);
-                double prevWin = _bonusTotalWin;
-                _bonusTotalWin = payload?.totalBonusWin > _bonusTotalWin ? payload.totalBonusWin : _bonusTotalWin + serverCoinWin;
-                yield return AnimateTotalWin(prevWin, _bonusTotalWin);
-            }
-            else if (payload?.totalBonusWin > _bonusTotalWin)
-            {
-                _bonusTotalWin = payload.totalBonusWin;
-                SetBonusText(TotalWinTextLandscape, TotalWinTextPortrait, FormatAmount(_bonusTotalWin));
+                if (showTileCoin) yield return AnimateTotalWin(prevWin, _bonusTotalWin);
+                else SetBonusText(TotalWinTextLandscape, TotalWinTextPortrait, FormatAmount(_bonusTotalWin));
             }
 
             yield return new WaitForSeconds(0.4f);
@@ -505,7 +499,6 @@ public class BonusManager : MonoBehaviour
         if (portraitBottomBar) portraitBottomBar.SetActive(true);
         if (landscapeBottomBar) landscapeBottomBar.SetActive(true);
 
-        if (_bonusTotalWin <= 0 && data != null) _bonusTotalWin = data.winAmount;
         if (uiManager != null)
             yield return uiManager.ShowTreasureHuntWinPopup(_bonusTotalWin);
 
@@ -1063,10 +1056,7 @@ public class BonusManager : MonoBehaviour
 
         if (isExtraChance)
         {
-            int diceAward = (payload?.diceThrows > 0)
-                ? payload.diceThrows
-                : (int.TryParse(payload?.wheelPrize, out int dt) && dt > 0 ? dt : 1);
-            _rollsRemaining = payload?.chancesRemaining > 0 ? payload.chancesRemaining : (_rollsRemaining + diceAward);
+            _rollsRemaining = Mathf.Max(0, payload?.chancesRemaining ?? _rollsRemaining);
             UpdateRollsDisplay(_rollsRemaining);
             AudioManager.Instance?.PlayFreeSpinRewarded();
             if (RemainingRollsTextLandscape) RemainingRollsTextLandscape.transform.DOPunchScale(Vector3.one * 0.4f, 0.4f, 5, 0.5f);
@@ -1077,24 +1067,29 @@ public class BonusManager : MonoBehaviour
             }
             yield return new WaitForSeconds(0.6f);
         }
-        else if (payload?.coinWin > 0)
+        else
         {
-            if (payload.chancesRemaining > 0 || payload.isOver)
+            if (payload?.chancesRemaining >= 0)
             {
                 _rollsRemaining = payload.chancesRemaining;
                 UpdateRollsDisplay(_rollsRemaining);
             }
-            ShowTileWin(payload.coinWin);
-            PlayCoinReachedEffects();
-            double prevWin = _bonusTotalWin;
-            _bonusTotalWin = payload.totalBonusWin > _bonusTotalWin ? payload.totalBonusWin : _bonusTotalWin + payload.coinWin;
-            yield return AnimateTotalWin(prevWin, _bonusTotalWin);
+            if (payload?.coinWin > 0)
+            {
+                ShowTileWin(payload.coinWin);
+                PlayCoinReachedEffects();
+                if (TryAdvanceBonusTotalWin(payload, out double prevWin))
+                    yield return AnimateTotalWin(prevWin, _bonusTotalWin);
+            }
         }
-        else if (payload?.chancesRemaining >= 0)
-        {
-            _rollsRemaining = payload.chancesRemaining;
-            UpdateRollsDisplay(_rollsRemaining);
-        }
+    }
+
+    private bool TryAdvanceBonusTotalWin(BonusResultPayload payload, out double prevWin)
+    {
+        prevWin = _bonusTotalWin;
+        if (payload != null && InitDataConverter.IsValidBalance(payload.totalBonusWin))
+            _bonusTotalWin = System.Math.Max(_bonusTotalWin, payload.totalBonusWin);
+        return _bonusTotalWin > prevWin;
     }
 
 #if UNITY_EDITOR

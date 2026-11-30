@@ -375,7 +375,9 @@ public class SocketIOManager : MonoBehaviour
                 return;
             }
 
-            double currentBalance = gameManager.playerData.balance;
+            double fallbackPay = gameManager.isInFreeSpins ? 0 : gameManager.GetTotalPay();
+            double winHint = serverResponse.payload != null ? serverResponse.payload.winAmount : 0;
+            double currentBalance = gameManager.GetSpinFallbackBaseBalance(fallbackPay, winHint);
             double betAmount = gameManager.currentBetAmount;
             GameConfig gameConfig = gameManager.gameConfig;
 
@@ -383,7 +385,8 @@ public class SocketIOManager : MonoBehaviour
                 serverResponse,
                 currentBalance,
                 betAmount,
-                gameConfig
+                gameConfig,
+                gameManager.isInFreeSpins
             );
 
             result.playerData.currentBetIndex = gameManager.currentBetIndex;
@@ -418,7 +421,7 @@ public class SocketIOManager : MonoBehaviour
             }
 
             // Update balance from server
-            if (bonusResult.player?.balance != null && gameManager?.playerData != null)
+            if (bonusResult.player?.balance != null && gameManager?.playerData != null && InitDataConverter.IsValidBalance(bonusResult.player.balance.Value))
                 gameManager.playerData.balance = bonusResult.player.balance.Value;
 
             gameManager.OnBonusResultReceived(bonusResult);
@@ -443,18 +446,15 @@ public class SocketIOManager : MonoBehaviour
     {
         Debug.Log($"[SocketIO] Balance Sync received: {jsonData}");
 
+        if (string.IsNullOrWhiteSpace(jsonData)) return;
+
         try
         {
             var syncData = JsonConvert.DeserializeObject<BalanceSyncData>(jsonData);
-            
-            if (gameManager != null && gameManager.playerData != null)
+
+            if (syncData != null && syncData.balance.HasValue && gameManager != null)
             {
-                gameManager.playerData.balance = syncData.balance;
-                
-                if (uiManager != null)
-                {
-                    uiManager.UpdateBalanceDisplay();
-                }
+                gameManager.ApplyServerBalanceSync(syncData.balance.Value);
             }
         }
         catch (Exception e)
@@ -785,5 +785,5 @@ public class BalanceSyncData
 {
     public string userId;
     public string gameId;
-    public double balance;
+    public double? balance;
 }
