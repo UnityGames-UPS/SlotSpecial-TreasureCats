@@ -390,7 +390,7 @@ public class GameManager : MonoBehaviour
     }
 
     if (spins > 0)
-      pendingRound = FreeSpinRound.FromTrigger(spins, lastResult.winAmount);
+      pendingRound = FreeSpinRound.FromTrigger(spins, 0);
   }
 
 

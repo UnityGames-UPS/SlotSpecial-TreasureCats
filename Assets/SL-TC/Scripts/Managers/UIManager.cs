@@ -577,7 +577,10 @@ public class UIManager : MonoBehaviour
             // lands — so the player sees "2 of 10" for the whole of spin 2 instead of the
             // number changing under them partway through it.
             if (gameManager.currentRound != null)
+            {
                 UpdateFreeSpinCount(gameManager.currentRound.spinsUsed + 1, gameManager.currentRound.totalSpins);
+                UpdateWinDisplay(gameManager.currentRound.accumulatedWin);
+            }
         }
         else
         {
@@ -1237,6 +1240,7 @@ public class UIManager : MonoBehaviour
         SpriteNumberFormatter.Apply(totalFSText, totalSpins, maxDecimals: 0, grouping: false);
 
         UpdateFreeSpinCount(0, totalSpins);
+        UpdateWinDisplay(gameManager?.currentRound != null ? gameManager.currentRound.accumulatedWin : 0);
     }
 
     internal void HideFreeSpinDisplay()
